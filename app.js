@@ -445,8 +445,9 @@ function settingsView() {
   <div class="card"><h3>Lists (comma separated)</h3><div class="form">${f('expenseCats', 'Expense categories', 'textarea', 1)}${f('assetCats', 'Asset categories', 'textarea', 1)}${f('departments', 'Departments', 'textarea', 1)}</div></div>
   <div class="foot" style="justify-content:flex-start"><button class="pri" onclick="saveSettings()">Save settings</button></div>
   <div class="card" style="margin-top:20px"><h3>Cloud sync</h3>
-  ${gConnected() ? `<p>☁ <b>Google Drive</b> connected${localStorage.getItem('bh:gemail') ? ' as ' + esc(localStorage.getItem('bh:gemail')) : ''}. Your data is saved in the file <b>Business Hub Data.json</b> in your Drive and synced on every change. Open the app on another computer and connect the same Google account to get the same data.</p><div class="tools"><button onclick="gSync()">Sync now</button><button class="del" onclick="gDisconnect()">Disconnect</button></div>`
-    : `<p class="muted">Keep your data online so it is safe and the same on every computer. Choose a service:</p><div class="tools"><button class="pri" onclick="gSignIn('choose')">Connect Google Drive</button><button disabled title="Coming next">OneDrive (coming)</button><button disabled title="Coming next">Dropbox (coming)</button></div>`}</div>
+  <p class="muted">Sign in with your own account and your data is kept in <b>your</b> cloud storage, synced on every change. On another computer, connect the same account to get the same data. One service at a time.</p>
+  ${gConnected() ? `<p>☁ Connected to <b>${PROV[curProv()].name}</b>${localStorage.getItem(LSK.email) ? ' as <b>' + esc(localStorage.getItem(LSK.email)) + '</b>' : ''}. File: <code>${curProv() === 'google' ? 'Business Hub Data.json' : (curProv() === 'microsoft' ? 'Apps › Business Hub › ' : 'Apps › Business Hub › ') + FILE}</code></p><div class="tools"><button class="pri" onclick="gSync()">Sync now</button><button class="del" onclick="cDisconnect()">Disconnect</button></div>` : ''}
+  <div class="tools" style="margin-top:12px">${['google', 'microsoft', 'dropbox'].filter(p => p !== curProv()).map(p => `<button ${CLOUD_IDS[p] ? '' : 'disabled title="Not set up yet"'} onclick="cConnect('${p}')">${gConnected() ? 'Switch to' : 'Connect'} ${PROV[p].name}${CLOUD_IDS[p] ? '' : ' (soon)'}</button>`).join('')}</div></div>
   <div class="card"><h3>Backup & data</h3><p class="muted">${LOCAL_SERVER ? 'Everything is saved on this computer in <code>tools\\business-hub\\data\\db.json</code>, with an automatic daily copy in <code>data\\backups</code>.' : 'Your data is kept in this browser and, when connected, in your own cloud storage. Download a backup from time to time.'}</p>
   <div class="tools"><button onclick="backup()">Download backup (.json)</button><label class="btn" style="margin:0;color:var(--ink);font-size:14px">Restore from backup<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label><button class="del" onclick="eraseAll()">Erase all data</button></div></div>`;
 }
@@ -574,9 +575,11 @@ function render() {
 }
 window.addEventListener('hashchange', () => { Q = ''; DF = 'all'; closeModal(); render(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
-gFinishSignIn();
-load().then(() => {
+(async () => {
+  await cFinishSignIn();
+  await load();
   save(false); render(); drawCloud(); drawThemeBtn();
-  if (gConnected() && !gToken() && cloud.status !== 'reconnect') return gSignIn('silent');
+  // Google tokens last 1 hour and have no refresh token here: renew with a quick silent sign-in.
+  if (curProv() === 'google' && !(await PROV.google.token()) && cloud.status !== 'reconnect') return cConnect('google', 'silent');
   gSync();
-});
+})();
