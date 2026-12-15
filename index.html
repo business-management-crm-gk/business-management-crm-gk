@@ -4,12 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Business Hub</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem('bh:theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <aside id="side">
   <div class="brand"><span class="logo">B</span><div><span id="bizName">Business Hub</span><small>Business Hub</small></div></div>
   <nav id="nav"></nav>
+  <button id="themeBtn" class="theme-btn" onclick="toggleTheme()"></button>
   <div id="cloud"></div>
 </aside>
 <main>
