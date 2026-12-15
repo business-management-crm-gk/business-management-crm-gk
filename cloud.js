@@ -137,7 +137,7 @@ let cBusy = false, cAgain = false;
 // Pull newer data from the cloud, push local changes. Newest "updatedAt" wins.
 async function gSync() {
   const P = PROV[curProv()]; if (!P) return;
-  if (!(await P.token())) { cloud.status = 'reconnect'; return drawCloud(); }
+  if (!(await P.token())) { if (autoRenew()) return; cloud.status = 'reconnect'; return drawCloud(); }
   if (cBusy) { cAgain = true; return; }
   cBusy = true; cloud.status = 'syncing'; drawCloud();
   try {
@@ -168,4 +168,23 @@ function drawCloud() {
     : cloud.status === 'error' ? `<span style="color:#ff9b9b">☁ ${P.name} sync failed</span> <button class="sm" onclick="gSync()">Retry</button>`
     : `☁ ${P.name} · synced${at ? ' ' + at : ''}`;
 }
-window.addEventListener('focus', () => { if (gConnected() && !document.querySelector('#modal:not(.hidden)')) gSync(); });
+// ---- automatic sync ----
+const modalOpen = () => !!document.querySelector('#modal:not(.hidden)');
+// Pull other devices' changes: when the tab comes back, and every minute while it is visible.
+const autoPull = () => { if (gConnected() && !modalOpen() && document.visibilityState === 'visible') gSync(); };
+window.addEventListener('focus', autoPull);
+document.addEventListener('visibilitychange', autoPull);
+setInterval(autoPull, 60e3);
+// Google's token lasts 1 hour. Renew it on its own with a quick silent sign-in (local data is already saved),
+// at most once every 10 minutes so a failure can never loop.
+function autoRenew() {
+  if (curProv() !== 'google' || !CLOUD_IDS.google) return false;
+  const last = num(sessionStorage.getItem('bh:renewTry'));
+  if (Date.now() - last < 10 * 60e3) return false;
+  const busy = modalOpen() || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+  if (busy) { clearTimeout(autoRenew.t); autoRenew.t = setTimeout(gSync, 5000); return true; } // wait until the user stops editing
+  sessionStorage.setItem('bh:renewTry', Date.now());
+  cloud.status = 'syncing'; drawCloud();
+  setTimeout(() => PROV.google.signIn('silent'), 400); // after any pending local save
+  return true;
+}
